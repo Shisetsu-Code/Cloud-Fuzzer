@@ -4,10 +4,12 @@
   "private": true,
   "type": "module",
   "description": "Fast screenshot queue: Cloudflare R2 + D1 + HTTP/stdio MCP",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check src/index.js && node --check src/core.js && node --check src/mcp.js && node --check uploader/upload.mjs && node --check mcp/stdio.mjs",
+    "check": "node --check src/entry.js && node --check src/oauth.js && node --check src/oauth-consent.js && node --check src/index.js && node --check src/core.js && node --check src/mcp.js && node --check uploader/upload.mjs && node --check mcp/stdio.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "db:local": "wrangler d1 migrations apply cloud-fuzzer --local",
@@ -15,5 +17,8 @@
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.2.3"
   }
 }

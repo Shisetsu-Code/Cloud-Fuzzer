@@ -1,12 +1,17 @@
 name = "cloud-fuzzer"
-main = "src/index.js"
+main = "src/entry.js"
 compatibility_date = "2026-10-01"
+compatibility_flags = ["global_fetch_strictly_public"]
 workers_dev = true
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "c81062b6a12c4e5187764708c0df7bb4"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "cloud-fuzzer"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "cf8c4983-fde1-491d-a75f-377aeba5c0fd"
 migrations_dir = "migrations"
 
 [[r2_buckets]]

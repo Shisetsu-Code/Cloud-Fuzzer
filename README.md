@@ -64,6 +64,29 @@ Do **not** confuse R2 with D1: storing binary JPEGs in D1 is inefficient. D1 is 
 
 ## MCP — classify with two calls, no GitHub commits
 
+### Connect ChatGPT with OAuth
+
+In ChatGPT Plugins, choose **Add custom MCP server** and enter:
+
+- Name: **Cloud-Fuzzer**
+- Server URL: **https://cloud-fuzzer.braian-n-l.workers.dev/mcp**
+- Authentication: **OAuth**
+- Leave optional Client ID and Client Secret empty; the server supports dynamic registration and client metadata documents.
+
+When connecting, Cloud-Fuzzer opens its own consent page. Confirm that the client and callback destination belong to ChatGPT, enter your existing **MCP_TOKEN** on that page, and choose **Autorizar**. The owner key is checked only by Cloud-Fuzzer. ChatGPT receives a separate, expiring OAuth token with the `mcp:read` and `mcp:write` scopes, plus refresh access when `offline_access` is requested. OAuth does not authorize image uploads or the REST reviewer API. A token expires after one hour; refresh grants expire after 30 days.
+
+The deployment uses the official `@cloudflare/workers-oauth-provider` library and a dedicated `OAUTH_KV` namespace. Provision that namespace and set its ID in `wrangler.toml` when deploying to another account. Also change the canonical origin in `src/oauth.js` to your Worker URL. The library handles client registration, PKCE, code exchange, refresh tokens and browser-bound consent. Existing Codex bearer connections remain supported.
+
+For this PC, the owner key was saved with Windows DPAPI in `../cloud-fuzzer-secrets.dpapi.xml`. To copy it without printing it, run PowerShell as the same Windows user from the repository:
+
+```powershell
+$secret = Import-Clixml -LiteralPath '../cloud-fuzzer-secrets.dpapi.xml'
+$keys = ([PSCredential]::new('cloud-fuzzer', $secret)).GetNetworkCredential().Password | ConvertFrom-Json
+Set-Clipboard -Value $keys.MCP_TOKEN
+```
+
+Never use **No authentication**. If ChatGPT cannot open the connection page, complete the plugin setup in your usual signed-in browser. A server health check does not prove that ChatGPT has connected: verify its tool list and call `queue_stats` from ChatGPT.
+
 **Remote MCP:** `https://cloud-fuzzer.YOUR_SUBDOMAIN.workers.dev/mcp` with an `Authorization: Bearer <MCP_TOKEN>` header. Use a client that supports stateless Streamable HTTP and bearer headers.
 
 **Local MCP/stdio:** configure `mcp/config.example.json` with the Worker URL and token in your MCP client, or:
