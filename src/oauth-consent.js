@@ -68,6 +68,10 @@ export async function handleConsent(request, env) {
       const details=await oauth.describeConsent(auth);
       const consent=await oauth.beginConsent(auth);
       for (const [name,value] of Object.entries(securityHeaders)) consent.headers.set(name,value);
+      // Chromium also checks form-action on the POST's redirect to the OAuth client.
+      // describeConsent only exposes a redirect URI already validated by the provider.
+      const callbackOrigin=new URL(details.redirectUri).origin;
+      consent.headers.set('Content-Security-Policy',securityHeaders['Content-Security-Policy'].replace("form-action 'self';",`form-action 'self' ${callbackOrigin};`));
       consent.headers.set('Content-Type','text/html; charset=utf-8');
       return new Response(page(details,consent.handle),{headers:consent.headers});
     }

@@ -136,6 +136,7 @@ test('consent renders untrusted client metadata safely and supports independent 
   assert.match(first.html,/&lt;img/);
   assert.match(first.html,/chatgpt.com/);
   assert.match(first.r.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
+  assert.match(first.r.headers.get('Content-Security-Policy'),/form-action 'self' https:\/\/chatgpt\.com;/);
   assert.match(first.r.headers.get('Cache-Control'),/no-store/);
   assert.notEqual(first.handle,second.handle);
   const denied=await f.approve(first,{decision:'deny',key:''});
