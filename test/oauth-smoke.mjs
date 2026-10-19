@@ -1,0 +1,55 @@
+// Production read-only functional check; requires the owner key in the environment.
+// Only OAuth test grants are written. No captures are claimed or changed.
+import assert from 'node:assert/strict';
+const base='https://cloud-fuzzer.braian-n-l.workers.dev';
+const resource=base+'/mcp';
+const key=process.env.CLOUD_FUZZER_MCP_TOKEN;
+assert.ok(key,'CLOUD_FUZZER_MCP_TOKEN must be provided securely');
+const callback='https://chatgpt.com/connector/oauth/cloud-fuzzer-smoke';
+const send=(path,options={})=>fetch(base+path,{...options,redirect:'manual',signal:AbortSignal.timeout(30000)});
+const formPost=(path,fields,headers={})=>send(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',...headers},body:new URLSearchParams(fields)});
+const health=await (await send('/health')).json();assert.equal(health.ok,true);
+const metadata=await (await send('/.well-known/oauth-authorization-server')).json();
+assert.equal(metadata.authorization_endpoint,base+'/authorize');
+assert.equal(metadata.client_id_metadata_document_supported,true);
+assert.equal((await send('/mcp',{method:'POST',body:'{}'})).status,401);
+const registered=await send('/oauth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_name:'Cloud-Fuzzer deployment verification',redirect_uris:[callback],grant_types:['authorization_code','refresh_token'],response_types:['code'],token_endpoint_auth_method:'none'})});
+assert.equal(registered.status,201,'OAuth client registration failed');
+const client=await registered.json();
+const verifier=Buffer.from(crypto.getRandomValues(new Uint8Array(48))).toString('base64url');
+const challenge=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))).toString('base64url');
+const query=new URLSearchParams({response_type:'code',client_id:client.client_id,redirect_uri:callback,resource,scope:'mcp:read mcp:write offline_access',state:'deployment-check',code_challenge:challenge,code_challenge_method:'S256'});
+const consent=await send('/authorize?'+query);
+assert.equal(consent.status,200,'Consent page failed');
+const html=await consent.text();
+assert.match(consent.headers.get('Content-Security-Policy'),/form-action 'self' https:\/\/chatgpt\.com;/);
+const handle=html.match(/name="handle" value="([^"]+)"/)?.[1];assert.ok(handle);
+const cookie=consent.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
+const approved=await formPost('/authorize',{handle,decision:'approve',key},{Origin:base,Cookie:cookie});
+assert.equal(approved.status,302,'Owner consent failed');
+const target=new URL(approved.headers.get('Location'));
+assert.equal(target.origin,'https://chatgpt.com');
+assert.equal(target.searchParams.get('state'),'deployment-check');
+const fields={grant_type:'authorization_code',client_id:client.client_id,redirect_uri:callback,resource,code_verifier:verifier,code:target.searchParams.get('code')};
+const exchanged=await formPost('/oauth/token',fields);
+assert.equal(exchanged.status,200,'Code exchange failed');
+const tokens=await exchanged.json();
+async function rpc(token,method,params={}) {
+  const r=await send('/mcp',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+  if (r.status!==200) {const error=await r.json();throw new Error('MCP failed: '+r.status+' '+JSON.stringify({error:error.error,error_description:error.error_description}));}return r.json();
+}
+const listed=await rpc(tokens.access_token,'tools/list');
+assert.equal(listed.result.tools.length,5);
+const result=await rpc(tokens.access_token,'tools/call',{name:'queue_stats',arguments:{}});
+assert.notEqual(result.result.isError,true);
+const stats=JSON.parse(result.result.content[0].text);
+const refreshed=await formPost('/oauth/token',{grant_type:'refresh_token',client_id:client.client_id,resource,refresh_token:tokens.refresh_token});
+assert.equal(refreshed.status,200,'Refresh failed');
+const updated=await refreshed.json();
+await rpc(updated.access_token,'tools/list');
+await rpc(key,'tools/list');
+assert.equal((await send('/v1/stats',{headers:{Authorization:'Bearer '+updated.access_token}})).status,401);
+assert.equal((await formPost('/oauth/token',fields)).status,400,'Code replay was not rejected');
+const revoked=await formPost('/oauth/token',{client_id:client.client_id,token:updated.refresh_token,token_type_hint:'refresh_token'});
+assert.equal(revoked.status,200,'Test grant revocation failed');
+console.log(JSON.stringify({health:health.ok,oauthDiscovery:true,ownerConsent:true,codeExchange:true,replayRejected:true,refresh:true,restIsolation:true,legacyCodex:true,tools:listed.result.tools.map(tool=>tool.name),stats,testGrantRevoked:true}));

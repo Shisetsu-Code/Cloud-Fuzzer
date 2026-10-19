@@ -164,15 +164,18 @@ test('PKCE, single use codes, token expiry, resource and required scopes are enf
   assert.equal((await f.exchange(flow,code,{code_verifier:'b'.repeat(64)})).status,400);
   const good=await f.grant();
   assert.equal((await f.exchange(good.flow,good.code)).status,400);
+  assert.equal((await f.rpc(good.tokens.access_token)).status,401,'Replaying a code revokes its grant');
   assert.equal((await f.rpc('invalid-token')).status,401);
   const restricted=await f.grant('mcp:read');
   assert.equal((await f.rpc(restricted.tokens.access_token)).status,403);
   const wrongResource=await f.consent(await f.register(),SCOPES,{resource:'https://other.example/mcp'});
   assert.notEqual(wrongResource.r.status,200);
+  const expiring=await f.grant();
+  assert.equal((await f.rpc(expiring.tokens.access_token)).status,200);
   for (const [key,row] of f.records) {
     if (key.startsWith('token:')) {const data=JSON.parse(row.value);data.expiresAt=1;row.value=JSON.stringify(data);}
   }
-  assert.equal((await f.rpc(good.tokens.access_token)).status,401);
+  assert.equal((await f.rpc(expiring.tokens.access_token)).status,401);
 });
 
 test('legacy Codex bearer remains valid while ingest and review keys cannot call MCP',async t=>{
