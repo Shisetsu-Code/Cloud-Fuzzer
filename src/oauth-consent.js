@@ -7,7 +7,8 @@ const securityHeaders = {
   'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   'X-Frame-Options':'DENY',
   'X-Content-Type-Options':'nosniff',
-  'Referrer-Policy':'no-referrer'
+  // Preserve Origin on native same-origin form POSTs, without sending a cross-origin referrer.
+  'Referrer-Policy':'same-origin'
 };
 
 export async function matchesSecret(candidate, secret) {

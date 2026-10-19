@@ -138,6 +138,8 @@ test('consent renders untrusted client metadata safely and supports independent 
   assert.match(first.r.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
   assert.match(first.r.headers.get('Content-Security-Policy'),/form-action 'self' https:\/\/chatgpt\.com;/);
   assert.match(first.r.headers.get('Cache-Control'),/no-store/);
+  // no-referrer makes native form POSTs send Origin: null; fetch-based tests do not.
+  assert.equal(first.r.headers.get('Referrer-Policy'),'same-origin');
   assert.notEqual(first.handle,second.handle);
   const denied=await f.approve(first,{decision:'deny',key:''});
   assert.equal(new URL(denied.headers.get('Location')).searchParams.get('error'),'access_denied');
